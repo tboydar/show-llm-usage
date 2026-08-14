@@ -1,0 +1,63 @@
+Current plan
+Active
+PRO+
+$99/ month
+·
+Card (Stripe)
+24d left
+Renews Aug 28, 2026
+Model usage this period
+12
+claude-opus-4-7
+0 used
+Unlimited
+Never draws from your balance.
+deepseek-v4-flash
+369K used
+Unlimited
+Never draws from your balance.
+glm-5.2
+650K used
+Unlimited
+Never draws from your balance.
+deepseek-v4-pro
+395K used
+Unlimited
+Never draws from your balance.
+glm-5.1
+242K used
+Unlimited
+Never draws from your balance.
+gemini-3-pro-preview
+99.6M used
+Unlimited
+Never draws from your balance.
+gpt-4.1
+0 used
+Unlimited
+Never draws from your balance.
+claude-fable-5
+0 / 20M tokens
+20M tokens
+20M left
+0%
+gpt-5.6-sol
+10M / 20M tokens
+20M tokens
+10M left
+50%
+claude-sonnet-5
+0 / 20M tokens
+20M tokens
+20M left
+0%
+claude-opus-4-8
+0 / 20M tokens
+20M tokens
+20M left
+0%
+gpt-5.5
+0 / 20M tokens
+20M tokens
+20M left
+0%

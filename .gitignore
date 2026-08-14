@@ -1,0 +1,5 @@
+.build/
+.omc/
+show-llm-usage
+.data/
+.DS_Store

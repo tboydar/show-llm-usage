@@ -1,0 +1,30 @@
+Models
+Docs
+Pricing
+user
+user@example.com
+Usage
+Keys
+Billing
+Profile
+Cloud Usage
+Pro
+
+Cloud models and capabilities such as web search contribute to session and weekly limits.
+
+Session usage
+0.8% used
+Resets in 25 minutesWeekly usage
+3.8% used
+Resets in 19 hours
+Notify me when I'm close to hitting my usage limits
+© 2026 Ollama
+Download
+Blog
+Docs
+GitHub
+Discord
+X (Twitter)
+Contact
+Privacy
+Terms
