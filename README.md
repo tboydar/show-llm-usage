@@ -1,56 +1,144 @@
 # show-llm-usage
 
-A macOS menu-bar overlay that shows live usage quotas for 12 LLM subscriptions — Claude, GitHub Copilot, OpenAI Codex, Z.ai, Kimi, Gemini/Antigravity, OpenCode, Ollama, Grok, Amp, ArliAI, and Devin — all in one floating window, refreshed automatically every 15–20 minutes.
+A macOS floating overlay that shows live usage quotas for 12 LLM subscriptions — Claude, GitHub Copilot, OpenAI Codex, Z.ai, Kimi, Gemini/Antigravity, OpenCode, Ollama, Grok, Amp, ArliAI, and Devin — in one always-on-top window.
 
-macOS 選單列浮動視窗，一次看清 12 個 LLM 訂閱的用量配額，每 15–20 分鐘自動更新。
+macOS 浮動視窗，一次看清 12 個 LLM 訂閱的用量配額。預設每 15 分鐘自動更新，也可在視窗內改成 3／5／10 分鐘、隨機 16–26 分鐘，或關閉自動更新。
 
 ![Usage overlay](docs/screenshots/overlay-main.png)
 
+## Features
+
+- Two-column, resizable floating overlay with per-service progress bars, reset countdowns, and stale-data indicators.
+- Manual refresh controls for everything, Claude plans only, non-Claude services only, or one service at a time.
+- Clickable usage rows open the corresponding provider dashboard in the browser.
+- Local JSON snapshots plus SQLite history; when a fetch fails, the last good snapshot remains visible with an error note.
+- Optional Turso/libsql mirror for usage history. The app is fully local if Turso is not configured.
+
 ## How it works
 
-- **`Sources/main.swift`** — a single-file AppKit app (no Xcode project) that renders the two-column overlay and reads JSON snapshots from `.data/`.
-- **`fetch-*-usage.sh`** — one fetcher per service. Some call local CLI status files (Claude), some call official APIs (Z.ai), and some drive your already-logged-in browser via `opencli` (Homebrew) to scrape SPA quota pages (Copilot, Codex, Kimi, Grok, Devin…).
-- **SQLite history** — every snapshot is logged to `.data/` for trend charts; older rows are downsampled daily.
-- **Optional Turso mirror** — snapshots can be mirrored to a libsql/Turso DB for a cloud dashboard. Fully local if you skip it.
+- **`Sources/main.swift`** — a single-file AppKit app (no Xcode project) that renders the overlay and reads JSON snapshots from `.data/`.
+- **`fetch-*-usage.sh`** — one fetcher per service. Some use local CLI/auth state (Claude, Antigravity), some call HTTP APIs (Z.ai, Antigravity), and some drive your already-logged-in browser through `opencli` to read SPA quota pages, authenticated API responses, or network captures (Copilot, Codex, Kimi, OpenCode, Ollama, Grok, Amp, ArliAI, Devin).
+- **`refresh-usage.sh` + `statusline-export.sh`** — refresh Claude Max/Team snapshots through tmux Claude CLI sessions and Claude Code statusline data.
+- **SQLite history** — successful snapshots are logged to `.data/usage-history.db`. Recent rows are kept in full; older rows are downsampled to one row per service per day.
+- **Optional Turso mirror** — `log_to_sqlite` also mirrors snapshots to a libsql/Turso database when `TURSO_DB_URL` and `TURSO_AUTH_TOKEN` are configured.
 
-運作原理：AppKit 浮動視窗讀取 `.data/` 內的 JSON 快照；每個服務一支 fetch 腳本（CLI 狀態檔／官方 API／opencli 驅動已登入瀏覽器爬取）；快照同步寫入 SQLite 歷史，可選同步到 Turso 雲端資料庫。
+運作原理：AppKit 浮動視窗讀取 `.data/` 內的 JSON 快照；每個服務一支 fetch 腳本（CLI／API／opencli 驅動已登入瀏覽器）；快照寫入本機 SQLite 歷史，可選同步到 Turso。
 
 ## Requirements
 
-- macOS with Swift (`swiftc`) — builds with `build.sh`, no Xcode needed
-- `bash`, `jq`, `python3`, `tmux`
-- `opencli` (Homebrew) with its Browser Bridge extension, for browser-driven fetchers
-- The CLIs you want to monitor (Claude Code, Antigravity `agy`, etc.), logged in
+Runtime:
 
-## Setup
+- macOS with `swiftc` (Command Line Tools are enough; no Xcode project is used)
+- `bash`, `zsh`, `curl`, `jq`, `python3`, `tmux`, `rg` (ripgrep)
+- Google Chrome, `opencli`, and the opencli Browser Bridge extension for browser-driven fetchers
+- The provider CLIs/accounts you want to monitor (Claude Code, Antigravity `agy`, etc.), already logged in
+
+Test suite additionally uses `sqlite3`.
+
+## Installation
+
+> **Important install-path limitation:** the current Swift binary hard-codes `$HOME/cc/tool/show-llm-usage` as its app root. Clone there, or make that path a symlink to your checkout, before building. Otherwise the app may launch but read/write a different `.data/` location from the scripts in your checkout.
 
 ```sh
-git clone https://github.com/tboydar/show-llm-usage.git
-cd show-llm-usage
+mkdir -p "$HOME/cc/tool"
+git clone https://github.com/tboydar/show-llm-usage.git "$HOME/cc/tool/show-llm-usage"
+cd "$HOME/cc/tool/show-llm-usage"
 
-# Optional: API keys (Z.ai) / Turso mirror — copy the template
-mkdir -p .data && cp keys.env.example .data/keys.env
+mkdir -p .data
+cp keys.env.example .data/keys.env
+# Edit .data/keys.env and fill in only the integrations you use.
 
-./run.sh            # build + launch overlay
-./install-autostart.sh   # optional: LaunchAgent to start on login
+./run.sh
 ```
 
-Browser-driven services need a logged-in Chrome session — `opencli` reuses your existing profile, no credentials are stored by this project.
+Useful commands:
+
+```sh
+./run.sh                 # build and launch the overlay in the background
+./stop.sh                # stop the overlay
+./install-autostart.sh   # optional: install a LaunchAgent for login autostart
+./tests/run-all.sh       # run the regression suite
+```
+
+## First-run configuration
+
+1. **Browser-driven services:** start `opencli`, connect its Browser Bridge extension, and sign in to the provider sites in the Chrome profile controlled by opencli. This project does not store those cookies or passwords.
+2. **Claude:** sign in to the Max and/or Team Claude CLI accounts used by `refresh-usage.sh`. Claude snapshots depend on Claude Code statusline data reaching `statusline-export.sh`; wire that script into your existing statusline command/pipeline. Team uses `CLAUDE_CONFIG_DIR=$HOME/.onr-claude-team`.
+3. **Z.ai:** put `ZAI_API_KEY` in `.data/keys.env`.
+4. **Antigravity:** put `GEMINI_OAUTH_CLIENT_ID` and `GEMINI_OAUTH_CLIENT_SECRET` in `.data/keys.env`; the fetcher reads the signed-in refresh token from agy/Cockpit's local credential files. See [`docs/services/gemini.md`](docs/services/gemini.md).
+5. **OpenCode:** the built-in workspace URL is account-specific. If your workspace differs, set `OPENCODE_WORKSPACE_URL` in `.data/keys.env`.
+6. **Turso (optional):** set `TURSO_DB_URL` and `TURSO_AUTH_TOKEN` in `.data/keys.env`; leave them empty for local-only mode.
+
+See [`keys.env.example`](keys.env.example) for the exact variable names.
+
+## Using the overlay
+
+- Drag the window by empty background space; resize it from the window edges.
+- Click empty background space to collapse it into a small dot; click the dot to expand again.
+- `All` refreshes Claude plans and all services; `Plans` refreshes only Claude; `Svc` refreshes only non-Claude services.
+- The `Auto` menu selects the automatic refresh cadence: Off, 3, 5, 10, 15 minutes, or random 16–26 minutes. The default is 15 minutes.
+- Each service header has a small `↻` button for that service only.
+- Underlined usage rows open the provider's usage/settings page.
+- `×` quits the app.
+
+## Project structure
+
+```text
+Sources/main.swift          AppKit overlay, data loading, sorting, drawing, UI actions
+_lib.sh                     shared shell helpers: errors, SQLite/Turso, opencli locking/recovery
+fetch-*-usage.sh            one usage fetcher per provider
+refresh-usage.sh            Claude Max/Team refresh driver using tmux
+statusline-export.sh        Claude statusline snapshot exporter
+parse-*.py                  standalone parsers for OpenCode, Ollama, and retired Zyloo
+keys.env.example            credential/config template for .data/keys.env
+build.sh / run.sh / stop.sh local build and process helpers
+install-autostart.sh        LaunchAgent installer
+local.show-llm-usage.plist  LaunchAgent template
+SERVICES.md                 service-by-service behavior and shared mechanisms
+docs/services/              deeper per-service notes
+docs/screenshots/           README images
+tests/                      shell/python regression tests and fixtures
+worklog/                    implementation notes
+RCA-report-*.md             incident postmortems
+```
+
+`.data/` is intentionally gitignored and contains runtime snapshots, `keys.env`, SQLite history, and recovery stamp files.
+
+## Troubleshooting / FAQ
+
+### The overlay opens but shows no data
+
+Run one fetcher manually, for example `./fetch-zai-usage.sh` or `./fetch-copilot-usage.sh`, then inspect the corresponding `.data/*-usage.json`. Fetch failures preserve the previous snapshot and add an `error` field instead of deleting the old data.
+
+If you cloned anywhere other than `$HOME/cc/tool/show-llm-usage`, check the install-path limitation above first; the Swift app currently does not derive its root from the executable location.
+
+### Browser-driven services report opencli errors
+
+Check that the opencli daemon is running and the Browser Bridge extension is connected. The shared browser automation window is serialized through `/tmp/opencli-fetch.lock.d`; a busy lock means another fetcher is using it. Recovery behavior and advanced environment variables are documented in [`SERVICES.md`](SERVICES.md#共用機制).
+
+### Claude never updates
+
+Confirm both Claude accounts can run interactively in tmux, and that your Claude Code statusline actually invokes `statusline-export.sh` with the statusline JSON on stdin. `refresh-usage.sh` retries with a longer wait when the snapshot mtime does not change.
+
+### Can I monitor only some services?
+
+Yes. Empty or missing credentials simply make that service's fetch fail with an explanatory error snapshot; other services continue to work. The current service list is compiled into `Sources/main.swift`, so removing entries from the UI requires a code change and rebuild.
 
 ## Documentation
 
-- [`SERVICES.md`](SERVICES.md) — per-service monitoring details (fetch method, fields, caveats)
-- [`docs/services/`](docs/services/) — deep dives per service
+- [`SERVICES.md`](SERVICES.md) — per-service monitoring details (fetch method, fields, caveats) and shared recovery/history mechanisms
+- [`docs/services/`](docs/services/) — service documentation index and deeper dives for selected services
 - [`RCA-report-*.md`](.) — root-cause analyses of past incidents
 - [`tests/`](tests/) — regression suite, run with `./tests/run-all.sh`
 
-Note: most docs are written in Traditional Chinese.
+Most detailed service docs are written in Traditional Chinese.
 
 ## Privacy
 
-- All data stays in `.data/` (gitignored). Credentials are read from `.data/keys.env` and never committed.
-- The overlay only shows service names, percentages, and reset times — no account emails.
-- See `keys.env.example` for the only two integrations that need secrets (Z.ai API key, optional Turso).
+- Runtime data stays in `.data/` (gitignored). Credentials are read from `.data/keys.env` and must not be committed.
+- Browser-driven fetchers reuse your existing logged-in browser session through opencli; this repository does not copy cookies into its data files.
+- The overlay shows service names, percentages, reset times, and credit balances — no account emails.
+- `keys.env.example` lists the only credential-bearing integrations (Z.ai, Antigravity OAuth client metadata, optional Turso).
 
 ## Disclaimer
 

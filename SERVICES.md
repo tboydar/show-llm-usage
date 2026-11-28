@@ -1,27 +1,26 @@
 # LLM Usage Monitor — 服務說明
 
-本工具監測以下 12 個 AI 服務的用量配額，每 15～20 分鐘自動更新一次。
+本工具監測以下 12 個 AI 服務的用量配額。自動更新預設每 15 分鐘一次；UI 可切換 3／5／10／15 分鐘、隨機 16–26 分鐘，或關閉自動更新。
 
 ---
 
-## Claude（Max / Pro / Team）
+## Claude（Max / Team）
 
-**用途**：Anthropic 官方 Claude CLI，主力 AI 助理。三個帳號對應三種訂閱方案。
+**用途**：Anthropic 官方 Claude CLI，主力 AI 助理。目前監測兩個帳號／訂閱方案；Pro 已於 2026-08-10 停用。
 
 | 方案 | 設定路徑 | 說明 |
 |------|----------|------|
 | Max  | 預設 `~/.claude` | 個人最高方案 |
-| Pro  | `~/.onr-claude-pro` | 公司帳號 |
 | Team | `~/.onr-claude-team` | 團隊帳號 |
 
-**監測方式**：`refresh-usage.sh` 透過 tmux 開啟 Claude CLI 互動 session，送出最小 prompt 觸發 response，讓 Claude CLI statusline plugin 把用量寫入 `.data/claude-rate-limits-{plan}.json`，完成後關閉 session。每次約 22–30 秒（含 stop hooks）；會檢查 JSON mtime 是否更新。
+**監測方式**：`refresh-usage.sh` 透過 tmux 開啟 Claude CLI 互動 session，送出最小 prompt 觸發 response；使用者的 statusline pipeline 需把 statusline JSON 送進 `statusline-export.sh`，由它寫入 `.data/claude-rate-limits-{plan}.json`，完成後關閉 session。預設等待 28 秒；若 JSON mtime 未更新，會用較長等待 retry 一次。
 
 **顯示欄位**：
 - `5h`：5 小時滾動視窗的使用百分比，右側顯示重置時間（HH:mm）和倒數
 - `7d`：7 天滾動視窗的使用百分比，右側顯示倒數
 - 兩者都有進度條，顏色依剩餘量變化（綠→橙→紅）
 
-**資料檔**：`.data/claude-rate-limits-{max,pro,team}.json`
+**資料檔**：`.data/claude-rate-limits-{max,team}.json`（已停用的 Pro session 會直接略過，不寫入快照）
 
 ---
 
@@ -29,14 +28,15 @@
 
 **用途**：GitHub AI 程式碼助理，使用 Premium Request Unit（PRU）計費，Pro+ 方案每月 1,500 PRU。
 
-**監測方式**：透過 `opencli` 瀏覽器自動化，導航至 `github.com/settings/billing/premium_requests_usage`，以 JavaScript 抓取頁面文字並解析：
-- 用量：`X of Y included` 格式
-- 重置：`resets in N days on DATE` 格式
-- 超額費用：`Billed premium requests $X.XX` 格式
+**監測方式**：透過 `opencli` 瀏覽器自動化，導航至 `github.com/settings/billing/ai_usage`，等待 `[data-testid="credit-usage-card"]` 出現後，以 JavaScript 抓取用量的卡片文字並解析：
+- 新版用量：`X / Y AI credits` 格式
+- 舊版用量：`X of Y included` 格式
+- 重置：`Resets in N days on DATE` 格式
+- 超額費用：`$X.XX / $0.00 budget` 格式
 
 需要 opencli daemon 執行 + Browser Bridge 擴充套件連線。序列化鎖確保不與其他 opencli fetch 同時執行。
 
-**顯示欄位**：`PRU  已用/總量 used  ↻N天 (重置日期)`
+**顯示欄位**：主列 `PRU  已用/總量 used  ↻N天 (重置日期)`；若卡片含多個用量區段，parser 會保存在 `items[]`，但目前 UI 只顯示 primary row
 
 **資料檔**：`.data/copilot-usage.json`
 
@@ -46,9 +46,7 @@
 
 **用途**：OpenAI Codex 雲端 AI coding agent。ChatGPT Pro 代理式用量以**每週**視窗為主（Codex / Work / agents 共用）；5h（`secondary_window`）僅在 API 有回才顯示（2026-07 起 Pro 常為 null）。另有 Spark 獨立配額與 credits 積分。
 
-**監測方式**：透過 `opencli` 在已登入的 `chatgpt.com` 用 session token 打 `/backend-api/wham/usage`（失敗才 fallback 爬 analytics 頁）：
-- 配額百分比：比對 `X% 還剩` 或 `X% 可用`（新版）或英文 `X% remaining`
-- 重置時間：比對 `重設時間 XXX`
+**監測方式**：透過 `opencli` 開到已登入的 `chatgpt.com/#settings/Usage`，在頁面 context 取 `/api/auth/session` 的 access token，再打 `/backend-api/wham/usage`；primary/secondary windows、additional rate limits 與 credits 會映射成 `items[]`。API 失敗才 fallback 爬 analytics 頁文字，此時才使用 `X% 還剩` / `X% remaining` 與 `重設時間` 等 regex。
 
 **顯示欄位**：
 - 主要行（Weekly / 可選 5h / Spark）：`標籤  剩餘% left  ↻重置時間`
@@ -60,7 +58,7 @@
 
 ## Z.ai（智譜 AI / GLM）
 
-**用途**：中國 AI 平台智譜的 API 服務，提供 Token 配額（5h 視窗）和 Tools 呼叫配額（月度）。
+**用途**：中國 AI 平台智譜的 API 服務，提供 Token 配額（5h 滾動視窗與 7d 每週視窗）和 Tools 呼叫配額（月度）。
 
 **監測方式**：直接呼叫 REST API：
 ```
@@ -70,7 +68,8 @@ Authorization: Bearer $ZAI_API_KEY
 回傳的 `limits[]` 陣列包含 `TOKENS_LIMIT`（Token 用量）和 `TIME_LIMIT`（工具呼叫次數）兩種類型。
 
 **顯示欄位**：
-- `5h Token`：Token 視窗剩餘百分比 + 倒數
+- `5h Token`：5 小時 Token 視窗剩餘百分比 + 倒數
+- `7d Token`：7 天 Token 視窗剩餘百分比 + 倒數
 - `Monthly Tools`：工具呼叫用量剩餘百分比 + 倒數
 - 依重置時間排序，最快到期的在最上面
 
@@ -129,22 +128,25 @@ mmx quota show --output json --non-interactive --no-color --quiet
 
 ---
 
-## Gemini
+## Antigravity（服務 key：`gemini`）
 
-**用途**：Google Gemini AI 服務（Cloud Code 版），監測 Gemini 2.5 / 3.x 系列模型的 Request 配額。
+**用途**：Google Antigravity CLI（`agy`）的多模型配額。服務 key 與資料檔沿用 `gemini`，保留 SQLite 歷史連續性。
 
-**監測方式**：使用 Google OAuth 2.0 流程，分兩步呼叫 `cloudcode-pa.googleapis.com`：
-1. `POST :loadCodeAssist` — 取得 Cloud project context
-2. `POST :retrieveUserQuota` — 取得各 model 的配額剩餘比例
+**監測方式**：`fetch-gemini-usage.sh` 使用 agy/Cockpit 本地 credential 內的 refresh token 換取 Google OAuth access token，再呼叫：
 
-OAuth credentials 存於 `~/.gemini/oauth_creds.json`（`refresh_token` 欄位），每次 fetch 時重新換取 access token。
+```
+POST https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels
+Authorization: Bearer <access token>
+User-Agent: antigravity/<version> <os>/<arch>
+```
 
-**顯示欄位**：每個 model 一行，`model名  剩餘% left  ↻倒數`，剩餘比例來自 API 回傳的 `remainingFraction`（0.0～1.0）。
+`fetchAvailableModels` 回傳的每個 model 可能帶有 `quotaInfo.remainingFraction` 與 `quotaInfo.resetTime`。fetcher 把相同 `(remainingFraction, resetTime)` 的 model 視為共用同一個 quota pool，合併成 Gemini / Claude / GPT-OSS 等 bucket；沒有 `resetTime` 的內部 model（例如 `tab_*` / `chat_*`）會略過。
 
-目前監測的 models：
-- `gemini-2.5-flash` / `gemini-2.5-flash-lite` / `gemini-2.5-pro`
-- `gemini-3-flash-preview` / `gemini-3-pro-preview`
-- `gemini-3.1-flash-lite-preview` / `gemini-3.1-pro-preview`
+需要的設定：
+- `GEMINI_OAUTH_CLIENT_ID` / `GEMINI_OAUTH_CLIENT_SECRET`：從 agy binary 內嵌字串取得，存於 `.data/keys.env`
+- refresh token：優先讀 `~/.gemini/antigravity-cli/antigravity-oauth-token`，fallback 讀 `~/.antigravity_cockpit/credentials.json`
+
+**顯示欄位**：每個共用 quota pool 一行，`bucket名  剩餘% left  ↻倒數`，依重置時間排序。
 
 **資料檔**：`.data/gemini-usage.json`
 
@@ -154,7 +156,7 @@ OAuth credentials 存於 `~/.gemini/oauth_creds.json`（`refresh_token` 欄位�
 
 **用途**：OpenCode Go 訂閱方案，低成本編碼模型。有滾動（5h）、每週、每月三種配額視窗。
 
-**監測方式**：透過 `opencli` 瀏覽器自動化，導航至 opencode workspace 頁面，以 JavaScript 抓取頁面 `innerText`。解析邏輯不在瀏覽器內，而在獨立的 `parse-opencode.py`（純函式：頁面文字 → JSON，可單元測試）：
+**監測方式**：透過 `opencli` 瀏覽器自動化，導航至 opencode workspace 頁面，以 JavaScript 抓取頁面 `innerText`。workspace URL 是帳號專屬；預設值在 `fetch-opencode-usage.sh`，可用 `OPENCODE_WORKSPACE_URL` 覆寫。解析邏輯不在瀏覽器內，而在獨立的 `parse-opencode.py`（純函式：頁面文字 → JSON，可單元測試）：
 - 三個區塊 `滾動使用量` / `每週使用量` / `每月使用量`，各取 `X%` 用量百分比
 - 重置時間取 `重置時間：` 後的相對時長字串
 
@@ -207,7 +209,7 @@ OAuth credentials 存於 `~/.gemini/oauth_creds.json`（`refresh_token` 欄位�
 
 ## Amp（Sourcegraph）
 
-**用途**：Sourcegraph Amp 訂閱方案（如 Megawatt），追蹤 Agent 與 Orb 兩種用量配額的剩餘百分比，以及预付 Credits 餘額。
+**用途**：Sourcegraph Amp 訂閱方案（如 Megawatt），追蹤 Agent 與 Orb 兩種用量配額的剩餘百分比，以及預付 Credits 餘額。
 
 **監測方式**：透過 `opencli` 瀏覽器自動化，導航至 `ampcode.com/settings`，以 JavaScript 抓取頁面 `innerText` 解析：
 - 方案：比對 `Subscription` 標題下一行（如 Megawatt）
@@ -241,10 +243,35 @@ OAuth credentials 存於 `~/.gemini/oauth_creds.json`（`refresh_token` 欄位�
 
 ---
 
+## Devin
+
+**用途**：Devin organization 的訂閱用量，追蹤 Daily 與 Weekly quota，以及目前方案 slug。
+
+**監測方式**：透過 `opencli` 導航至 `app.devin.ai/settings/usage`，再讀取該分頁最近 30 秒的 network capture：
+- quota：URL 含 `/billing/quota/usage` 的最後一筆 response
+- subscription：`https://app.devin.ai/api/billing/subscription` 的最後一筆 response
+
+若 `hide_daily_quota` 為 true，Daily 不會列入 items；Weekly 一律保留。百分比會 clamp 在 0–100。
+
+需要 opencli daemon 執行 + Browser Bridge 擴充套件連線，且瀏覽器已登入 Devin，共用序列化鎖。
+
+**顯示欄位**：`Daily` / `Weekly` 各行，`標籤  剩餘% left  ↻倒數`。
+
+**資料檔**：`.data/devin-usage.json`
+
+---
+
+## 已停用但保留的 fetcher
+
+- MiniMax：見上方「MiniMax（已停用 2026-08-10）」。
+- Zyloo：`fetch-zyloo-usage.sh`、`parse-zyloo.py` 與 regression fixture 仍保留，但未列入 `Sources/main.swift` 的 `services[]`，UI 不顯示、自動 refresh 也不會執行。
+
+---
+
 ## 共用機制
 
 ### 序列化鎖（opencli 服務）
-Copilot、Codex、Kimi、OpenCode、Ollama、Grok、Amp、ArliAI 都使用 opencli 瀏覽器自動化，共用同一個自動化視窗。`_lib.sh` 的 `opencli_lock` 以 `mkdir /tmp/opencli-fetch.lock.d` 作為原子鎖，確保這些 fetch 不同時搶佔視窗，超過 60 秒視為 stale lock 自動清除。
+Copilot、Codex、Kimi、OpenCode、Ollama、Grok、Amp、ArliAI、Devin 都使用 opencli 瀏覽器自動化，共用同一個自動化視窗。`_lib.sh` 的 `opencli_lock` 以 `mkdir /tmp/opencli-fetch.lock.d` 作為原子鎖，確保這些 fetch 不同時搶佔視窗，超過 60 秒視為 stale lock 自動清除。
 
 ### 健康檢查與自動復原（opencli 服務）
 
@@ -255,7 +282,7 @@ Copilot、Codex、Kimi、OpenCode、Ollama、Grok、Amp、ArliAI 都使用 openc
 `retry_opencli` 的重試用完後會呼叫 `opencli_recover`，逐級升級並在每一級用 probe 驗證：
 
 1. `browser <session> unbind` + `daemon restart` — 使用者無感。
-2. 重開 Chrome — 會關掉使用者所有分頁。
+2. 重開 Chrome — 會關閉目前 Chrome 視窗；Chrome 通常可還原分頁，但未保存的表單輸入可能遺失。
 
 所有 opencli 呼叫都經 `oc_timeout` 包住 timeout，復原期間會持續 touch 序列化鎖，避免慢速修復被別的 fetcher 當成 stale lock 搶走。
 
@@ -263,18 +290,19 @@ Copilot、Codex、Kimi、OpenCode、Ollama、Grok、Amp、ArliAI 都使用 openc
 
 | 變數 | 預設 | 用途 |
 |------|------|------|
-| `OPENCLI_ALLOW_CHROME_RESTART` | `0` | 是否允許升級到重開 Chrome。**預設關閉**：光是 source `_lib.sh`（例如 stub 掉 `opencli` 的測試）絕不能把使用者的瀏覽器關掉。menu bar app 啟動 fetcher 時會 export `1`，因為那是無人值守路徑。 |
+| `OPENCLI_ALLOW_CHROME_RESTART` | `0` | 是否允許升級到重開 Chrome。**預設關閉**：光是 source `_lib.sh`（例如 stub 掉 `opencli` 的測試）絕不能把使用者的瀏覽器關掉。overlay app 啟動 fetcher 時會 export `1`，因為那是無人值守路徑。 |
 | `OPENCLI_CHROME_RESTART_COOLDOWN` | `900` | 兩次重開 Chrome 的最短間隔（秒）。失敗的重啟一樣消耗冷卻，避免壞掉的 Chrome 每輪都被重開。 |
 | `OPENCLI_AUTO_RECOVER` | `1` | 設 `0` 可完全停用自動復原，只回報錯誤碼。 |
 | `OPENCLI_PROBE_TIMEOUT` | `15` | live probe 的 timeout（秒）。 |
+| `OPENCLI_SESSION` | `default` | opencli browser session 名稱；一般不需要改。 |
 
 ### SQLite 歷史紀錄（fallback）
-每次 fetch 成功後，`log_to_sqlite` 會將 JSON 寫入 `.data/usage-history.db`，保留 30 天。當 JSON 檔無法取得時，UI 會從 DB 讀取最近一筆無錯誤的紀錄並顯示為「stale」資料，避免畫面空白。
+每次 fetch 成功後，`log_to_sqlite` 會將 JSON 寫入 `.data/usage-history.db`。`prune_maybe` 最多每天執行一次：最近 2 天保留完整列；超過 2 天的資料改成每個 service、每個曆日只保留最早一筆，不再採用舊版固定 30 天刪除。當 JSON 檔無法取得時，UI 會從 DB 讀取最近一筆無錯誤的紀錄並顯示為「stale」資料，避免畫面空白。
 
 ### JSON 快取（mtime-based）
 `JSONFileCache` 以檔案修改時間（mtime）為 key，只在檔案更新時重新解析，避免每 3 秒 rebuild UI 都做 I/O + JSON parse。
 
 ### 自動重新整理
 - 啟動時：立即 refresh 所有服務
-- 每 15～20 分鐘：隨機間隔自動 refresh 所有服務
+- 之後依 UI 的 `Auto` 設定排程：3／5／10／15 分鐘或隨機 16–26 分鐘；預設 15 分鐘，設為 Off 則不自動 refresh
 - keep-alive：每 20 秒 ping opencli automation window，防止 browser extension idle 斷線

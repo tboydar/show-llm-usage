@@ -37,42 +37,37 @@ API 失敗時才 fallback 爬 `codex/cloud/settings/analytics#usage` 頁面文�
 ┌────────────────────────────────────────────────────────────────────┐
 │  fetch-codex-usage.sh                                              │
 │                                                                    │
-│  ┌──────────────────────────────────────────────────────────────┐  │
-│  │  opencli_lock_or_error  ← 共用鎖（Copilot/Kimi 也用）        │  │
-│  └────────────────────────────┬─────────────────────────────────┘  │
-│                               ▼                                    │
-│  ┌──────────────────────────────────────────────────────────────┐  │
-│  │  retry_opencli 2  ← daemon + extension 健康檢查              │  │
-│  └────────────────────────────┬─────────────────────────────────┘  │
-│                               ▼                                    │
-│  ┌──────────────────────────────────────────────────────────────┐  │
-│  │  opencli_goto                                                │  │
-│  │   https://chatgpt.com/codex/cloud/settings/analytics#usage   │  │
-│  └────────────────────────────┬─────────────────────────────────┘  │
-│                               ▼                                    │
-│                      sleep 4   (SPA 渲染 + analytics 載入)         │
-│                               ▼                                    │
-│  ┌──────────────────────────────────────────────────────────────┐  │
-│  │  opencli browser eval (從 mktemp tmpfile 讀 JS, 避 escape)   │  │
-│  │                                                              │  │
-│  │  匹配順序：                                                  │  │
-│  │   1. /(\d+)%\s*(?:還剩|可用)/gi    ← 中文新舊版              │  │
-│  │   2. label = 該 % 前 80 字元的最後一行 trim                  │  │
-│  │   3. /重設時間\s*([^\n]+)/gi       ← 重置時間                │  │
-│  │                                                              │  │
-│  │  若中文都沒命中：                                            │  │
-│  │   4. /(\d+)%\s*(?:remaining|available)/gi                    │  │
-│  │   5. /Resets?\s*([^\n]+)/gi                                  │  │
-│  │                                                              │  │
-│  │  按順序 zip(items, resets) 配對                              │  │
-│  └────────────────────────────┬─────────────────────────────────┘  │
-│                               ▼                                    │
-│  ┌──────────────────────────────────────────────────────────────┐  │
-│  │  python3 解析 + 寫 JSON + log_to_sqlite                      │  │
-│  │  ※ 若 items 為空且舊檔存在 → 不覆寫（保留好資料）            │  │
-│  └────────────────────────────┬─────────────────────────────────┘  │
-│                               ▼                                    │
-│  恢復 frontmost app                                                │
+│  opencli_lock_or_error  ← 共用鎖（所有 opencli fetcher 共用）       │
+│         │                                                          │
+│         ▼                                                          │
+│  retry_opencli 2        ← daemon + extension 健康檢查               │
+│         │ 失敗 → write_error_json + exit                           │
+│         ▼                                                          │
+│  opencli_goto https://chatgpt.com/#settings/Usage                  │
+│  sleep 3                ← 只需要 chatgpt.com origin 與登入 cookie   │
+│         │                                                          │
+│         ▼                                                          │
+│  browser eval（從 mktemp tmpfile 讀 JS）：                         │
+│                                                                    │
+│    Primary path: authenticated API                                 │
+│      1. GET /api/auth/session → accessToken                        │
+│      2. GET /backend-api/wham/usage（Bearer token）                │
+│      3. rate_limit.primary/secondary_window → items[]              │
+│      4. additional_rate_limits[] → Spark 等 add-on rows            │
+│      5. credits.balance →「剩餘積分」row                            │
+│      6. source = "wham/usage"                                      │
+│                                                                    │
+│    若 session/API 任一步失敗：                                     │
+│      fallback 到 codex/cloud/settings/analytics#usage              │
+│      用舊版中文/英文 regex 爬頁面文字，source = "page-scrape"       │
+│         │                                                          │
+│         ▼                                                          │
+│  python3 驗證 + 寫 JSON：                                          │
+│    - 去掉 opencli 可能在 JSON 後附加的 CLI banner                  │
+│    - items 為空且舊檔存在 → 不覆寫（保留好資料）                   │
+│         │                                                          │
+│         ▼                                                          │
+│  log_to_sqlite "codex" → 恢復 frontmost app                        │
 └────────────────────────────────────────────────────────────────────┘
 ```
 

@@ -5,8 +5,8 @@ import SQLite3
 // MARK: - Data Model
 
 struct PlanConfig {
-    let name: String        // "Max", "Pro", "Team"
-    let key: String         // "max", "pro", "team"
+    let name: String        // "Max" or "Team" (Pro is retired)
+    let key: String         // "max" or "team"
     let cliCommand: String  // shell command to trigger refresh
 }
 
@@ -1289,7 +1289,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Smart-rebuild state
     //
     // rebuildUI() runs on a 3s timer but most ticks have nothing new to show:
-    // JSON files change every 15–20 minutes, and countdowns advance by the
+    // JSON files change on the configurable Auto schedule, and countdowns advance by the
     // minute. We gate rebuilds on a data signature + a countdown tick interval.
     //
     // TODO (human): pick a cadence for countdown refresh when data is unchanged.
@@ -1496,9 +1496,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // MARK: - Per-service refresh actions
     //
-    // Claude plans take ~6s (tmux CLI roundtrip), opencli-based services
-    // (Codex/Copilot/Kimi) take ~12s due to browser automation, API-based
-    // services (Z.ai/Gemini) finish in <3s.
+    // Spinner durations are approximate UI hints: Claude plans wait for a
+    // tmux CLI roundtrip, opencli-based services take longer due to browser
+    // automation, and direct API services usually finish faster.
 
     @objc func refreshPlanAction(_ sender: NSButton) {
         let plan = plans[sender.tag]

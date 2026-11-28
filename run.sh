@@ -1,9 +1,9 @@
 #!/bin/bash
-# Build and launch the token usage overlay
+# Build and launch the LLM usage overlay
 set -e
 cd "$(dirname "$0")"
 ./build.sh
-echo "Launching Claude Token Usage overlay..."
+echo "Launching LLM usage overlay..."
 .build/show-llm-usage &
 disown
 echo "Running in background. PID: $!"

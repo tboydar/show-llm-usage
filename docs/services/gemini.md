@@ -1,42 +1,61 @@
-# Antigravity（agy model list）
+# Antigravity（agy quota，服務 key：`gemini`）
 
-> 服務 key 仍為 `gemini`、資料檔仍為 `.data/gemini-usage.json`，保留 SQLite 歷史連續性。但資料來源與 UI 已從「Gemini quota」改為「Antigravity CLI 可用模型清單」。
+> 服務 key 仍為 `gemini`、資料檔仍為 `.data/gemini-usage.json`，保留 SQLite 歷史連續性。目前資料來源是 Antigravity 的 `fetchAvailableModels` quota 資訊，不是 `agy models` 的模型清單。
 
 ## 概述
 
-監測目標是 Google 的 **Antigravity CLI**（指令 `agy`）——一個多模型 router，可選 Gemini / Claude / GPT-OSS 等模型。本工具列出 agy 目前可用的 **model family**（把 `-high`/`-medium`/`-low` effort 變體摺成一行）。
+監測目標是 Google 的 **Antigravity CLI**（指令 `agy`）。agy 本身沒有 usage/quota 子指令；`agy models` 只回可用模型，而且 auth mode 未解析時可能回 static fallback list，因此不能直接當用量來源。
+
+實際 quota 藏在 `fetchAvailableModels` response：部分 model 帶有 `quotaInfo.remainingFraction` 與 `quotaInfo.resetTime`。多個 model 常共用同一個 quota pool，fetcher 以 `(remainingFraction, resetTime)` 分組，摺成 Gemini / Claude / GPT-OSS 等 bucket 顯示。
 
 ---
 
-## 為什麼不是 quota
+## 取得用量原理
 
-原本復現 Gemini CLI 的 `cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` OAuth 流程取 quota。但實測發現：
+```
+agy/Cockpit 本地 credential
+  ↓ refresh_token
+POST https://oauth2.googleapis.com/token
+  ↓ access_token
+POST https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels
+  Authorization: Bearer <access token>
+  User-Agent: antigravity/<version> <os>/<arch>
+  ↓ models[*].quotaInfo.{remainingFraction,resetTime}
+python3 分組、換算 percentage_used、寫入 .data/gemini-usage.json
+```
 
-- 帳號是 **free-tier**（Gemini Code Assist for individuals）。
-- `retrieveUserQuota` 只回 4 個 legacy bucket：`gemini-2.5-flash` / `2.5-flash-lite` / `2.5-pro` / `3.1-flash-lite`，全部 100% 未用。
-- 用 `modelId` 過濾 `gemini-3.6-flash` / `3.5-flash` / `3.1-pro` → **0 bucket**。Google 對這些模型在 free-tier 沒有開 quota bucket。
-- 使用者實際透過 agy 用的 3.x 模型，計量/計費走 agy 後端，**不經過** Google 的 quota 端點；agy 本身也不暴露 usage API。
+三個要件缺一不可：
 
-結論：**3.x 模型的實際用量無任何本地 API 可取得**。與其顯示無關的 legacy bucket 假裝是用量，改成誠實顯示 agy 可用模型清單。
+1. agy 或 Cockpit 登入後留下的 OAuth refresh token。
+2. Antigravity 的 OAuth client ID / secret（存在 `.data/keys.env`）。
+3. `User-Agent` 必須是 `antigravity/...` 格式；缺了即使 token 有效也可能得到 403。
+
+refresh token 讀取順序：
+
+1. `~/.gemini/antigravity-cli/antigravity-oauth-token` 的 `token.refresh_token`
+2. `~/.antigravity_cockpit/credentials.json` 內第一個有 `refreshToken` 的 account
 
 ---
 
-## 取得原理
+## keys.env 設定
 
-```
-agy models
-  ↓ 首行 "Fetching available models..."（無 tab，自動略過）
-  ↓ 每行 modelId \t DisplayName（tab 分隔）
-  ↓
-python3:
-  - 去掉 -(high|medium|low) effort 後綴 → family
-  - 去掉 display 的 (High)/(Medium)/(Low)
-  - first-seen 去重
-  ↓
-.data/gemini-usage.json
+`.data/keys.env` 需要：
+
+```sh
+GEMINI_OAUTH_CLIENT_ID=
+GEMINI_OAUTH_CLIENT_SECRET=
 ```
 
-`agy` 不在 `PATH` → `write_error_json "agy CLI not found"`。
+這兩個值是 agy 配發 binary 內嵌的 OAuth client metadata，不是你的 Google 帳號密碼或 refresh token；仍建議放在 gitignored 的 `.data/keys.env`，避免誤觸 secret scanner。
+
+可用下面指令列出 binary 內的候選字串（不要輸出到公開地方）：
+
+```sh
+rg -a -o '[0-9]+-[A-Za-z0-9_]+\.apps\.googleusercontent\.com' "$(command -v agy)" | sort -u
+rg -a -o 'GOCSPX-[A-Za-z0-9_-]+' "$(command -v agy)" | sort -u
+```
+
+同一個 binary 可能含多組 Google OAuth client。若填錯 client，`fetchAvailableModels` 通常會回 `403 PERMISSION_DENIED`；請改用屬於 Antigravity client 的那組。
 
 ---
 
@@ -46,46 +65,57 @@ python3:
 {
   "plan": "Antigravity",
   "items": [
-    { "label": "Gemini 3.6 Flash",            "source": "gemini-3.6-flash" },
-    { "label": "Gemini 3.5 Flash",            "source": "gemini-3.5-flash" },
-    { "label": "Gemini 3.1 Pro",              "source": "gemini-3.1-pro" },
-    { "label": "Claude Sonnet 4.6 (Thinking)","source": "claude-sonnet-4-6" },
-    { "label": "Claude Opus 4.6 (Thinking)",  "source": "claude-opus-4-6-thinking" },
-    { "label": "GPT-OSS 120B",                "source": "gpt-oss-120b" }
+    {
+      "label": "Claude / Gemini",
+      "percentage_used": 12,
+      "resets_at_epoch": 1780000000000
+    },
+    {
+      "label": "GPT-OSS",
+      "percentage_used": 0,
+      "resets_at_epoch": 1780003600000
+    }
   ],
-  "updated_at": "2026-08-10T07:01:24Z"
+  "updated_at": "2026-08-14T08:55:00Z"
 }
 ```
+
+欄位說明：
+
+- `label`：共用同一 `(remainingFraction, resetTime)` 的 model vendor，依字母排列以 ` / ` 串接；無法辨識時為 `Other`。
+- `percentage_used`：由 `1 - remainingFraction` 換算，四捨五入為整數。
+- `resets_at_epoch`：**毫秒** epoch；UI 端會除以 1000。
+- 沒有 `resetTime` 的內部 model（例如 `tab_*` / `chat_*`）不會進入 items。
 
 ---
 
 ## UI 顯示
 
-純清單，**沒有進度條 / 百分比 / 倒數**（沒有 quota 資料，不偽造）：
+走 generic service renderer，每個 quota pool 一行，依重置時間排序：
 
 ```
-Antigravity                              6 models · 2m
-  Gemini 3.6 Flash
-  Gemini 3.5 Flash
-  Gemini 3.1 Pro
-  Claude Sonnet 4.6 (Thinking)
-  Claude Opus 4.6 (Thinking)
-  GPT-OSS 120B
+Claude / Gemini   88% left  ↻3h 20m
+[████████░░░░░░░░░░░░░░░░░░░]
+GPT-OSS          100% left  ↻5d 2h
+[██████████░░░░░░░░░░░░░░░░░]
 ```
 
-`sortValueForGemini` 恆回 `nil`（model list 無 reset time），排序時排在最後。
+---
+
+## 常見錯誤
+
+| 錯誤 | 可能原因 |
+|------|----------|
+| `Set GEMINI_OAUTH_CLIENT_ID in .data/keys.env` | `.data/keys.env` 未填 client ID |
+| `Set GEMINI_OAUTH_CLIENT_SECRET in .data/keys.env` | `.data/keys.env` 未填 client secret |
+| `Antigravity credentials not found (run agy and sign in)` | 兩個 credential 路徑都找不到 refresh token |
+| `OAuth token refresh failed` | refresh token 失效、client metadata 填錯、或網路問題 |
+| `quota parse failed` | fetcher stderr 會保留更具體原因：API error（例如 `403 PERMISSION_DENIED`）、`no models in response`、或 `no quota buckets parsed` |
 
 ---
 
 ## 注意事項
 
-- agy = **Antigravity CLI**（Google 官方），不是只跑 Gemini——清單含 Claude / GPT-OSS。
-- `agy models` 每次會發網路請求（"Fetching..."），refreshDuration 維持 4s。
-- 想恢復舊的 Gemini quota 監測：git history 有舊版 `fetch-gemini-usage.sh`（OAuth + retrieveUserQuota），但資料只有 legacy 2.5 bucket。
-
----
-
-## 參考
-
-- Antigravity：`agy install` 顯示 "Antigravity CLI"。
-- 舊 quota 端點 `cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota`（未公開文件，schema 隨時可能變）。
+- `fetchAvailableModels` 是 internal/undocumented endpoint，schema 可能隨時改變。
+- `agy --help` 取不到版本時，fetcher 用 `1.1.12` 組 `User-Agent`；重點是前綴必須像真正的 Antigravity client。
+- 這份文件描述的是目前 fetcher；舊文件或 worklog 中提到的 `retrieveUserQuota`、`agy models` 清單都不是目前實作。

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Shared statusline export script for all Claude plans
 # Detects plan from CLAUDE_CONFIG_DIR and writes rate_limits to plan-specific file
-# Called by Claude Code statusline — reads JSON from stdin, outputs HUD lines to stdout
+# Called by Claude Code statusline — reads JSON from stdin and writes plan snapshots
 
 input=$(cat)
 

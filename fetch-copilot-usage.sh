@@ -1,9 +1,9 @@
 #!/bin/bash
-# Fetch GitHub Copilot premium request usage via opencli browser automation
+# Fetch GitHub Copilot AI credit / premium request usage via opencli browser automation
 # Requires: opencli + Browser Bridge extension connected
 #
 # Usage: ./fetch-copilot-usage.sh
-# Output: /tmp/copilot-usage.json
+# Output: .data/copilot-usage.json
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "${SCRIPT_DIR}/_lib.sh"

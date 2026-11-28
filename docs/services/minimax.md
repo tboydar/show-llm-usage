@@ -1,5 +1,7 @@
 # MiniMax
 
+> **已停用（2026-08-10）**：訂閱已取消。fetcher 與這份文件保留供日後恢復或查閱；目前未列入 `Sources/main.swift` 的 `services[]`，UI 不顯示、自動 refresh 也不會執行。
+
 ## 概述
 
 MiniMax 多模態 AI 平台，提供超過 10 種模型配額：

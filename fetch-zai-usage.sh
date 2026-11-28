@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fetch Z.ai (智谱AI/GLM) usage via REST API
+# Fetch Z.ai (智譜 AI/GLM) usage via REST API
 # Output: .data/zai-usage.json
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

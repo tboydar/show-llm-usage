@@ -63,7 +63,7 @@ API key 從 `.data/keys.env` 讀取（環境變數 `ZAI_API_KEY`）。
 │  │   - TOKENS_LIMIT(5h) → {label: "5h Token", ...}              │  │
 │  │   - TOKENS_LIMIT(7d) → {label: "7d Token", ...}              │  │
 │  │   - TIME_LIMIT       → {label: "Monthly Tools", ...}         │  │
-│  │  以 unit/number 分辨窗口（3=小時、6=週）；無 unit 時依          │  │
+│  │  以 unit/number 分辨視窗（3=小時、6=週）；無 unit 時依          │  │
 │  │  nextResetTime 遠近分 5h/7d                                  │  │
 │  │  寫入 .data/zai-usage.json                                   │  │
 │  └────────────────────────────┬─────────────────────────────────┘  │
@@ -105,7 +105,7 @@ API key 從 `.data/keys.env` 讀取（環境變數 `ZAI_API_KEY`）。
 }
 ```
 
-5h 窗口是滾動制（有消耗才開始計時），未啟動時 `resets_at_epoch` 為 0。
+5h 視窗是滾動制（有消耗才開始計時），未啟動時 `resets_at_epoch` 為 0。
 
 ---
 
@@ -128,4 +128,4 @@ Monthly Tools   76% left  ↻28d 5h
 
 - `nextResetTime` 是 **毫秒**（epoch ms），Swift 端要除以 1000 轉成 `TimeInterval`。
 - API key 一定要放在 `.data/keys.env`（不要 commit，已加到 `.gitignore`）。
-- 速率限制：API 本身有 quota，但 fetch 頻率（15 分鐘一次）遠低於上限，正常不會觸發。
+- 速率限制：API 本身有 quota，但預設 fetch 頻率（15 分鐘一次）遠低於上限，正常不會觸發；若在 UI 改成更短週期，仍需留意 API 端限制。

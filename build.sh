@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the Claude Token Usage floating window app
+# Build the LLM usage floating overlay app
 set -e
 cd "$(dirname "$0")"
 mkdir -p .build
