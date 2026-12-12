@@ -108,6 +108,19 @@ RCA-report-*.md             incident postmortems
 
 `.data/` is intentionally gitignored and contains runtime snapshots, `keys.env`, SQLite history, and recovery stamp files.
 
+## Read a cached result after a failed refresh
+
+Suppose a provider reports 10% weekly usage at 09:00 UTC. A refresh at 09:15 fails. For snapshots handled by `write_error_json`, inspect these fields before treating the visible number as current.
+
+| Field | Expected after the failure |
+| --- | --- |
+| `items` | The last successful 10% reading |
+| `updated_at` | The original 09:00 timestamp |
+| `last_attempt_at` | The 09:15 attempt |
+| `error` | The reason the refresh failed |
+
+At 09:20 the data is 20 minutes old, even though the last attempt was five minutes ago. The [freshness regression test](https://github.com/tboydar/show-llm-usage/blob/d96725ad2cb7dc80ab97dfa1790534fc430d2131/tests/error-snapshot-freshness.sh) checks that the original timestamp survives. The [history test](tests/usage-log-gate.sh) also checks that a failed snapshot with cached items adds no SQLite row. A gap in the history can therefore mean a missed observation, even when the overlay still has a value to show.
+
 ## Troubleshooting / FAQ
 
 ### The overlay opens but shows no data
