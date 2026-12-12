@@ -3,3 +3,12 @@
 show-llm-usage
 .data/
 .DS_Store
+._*
+
+# Private local configuration
+.env
+.env.*
+!.env.example
+keys.env
+keys.env.*
+!keys.env.example

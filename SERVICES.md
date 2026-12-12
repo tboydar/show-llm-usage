@@ -156,7 +156,7 @@ User-Agent: antigravity/<version> <os>/<arch>
 
 **用途**：OpenCode Go 訂閱方案，低成本編碼模型。有滾動（5h）、每週、每月三種配額視窗。
 
-**監測方式**：透過 `opencli` 瀏覽器自動化，導航至 opencode workspace 頁面，以 JavaScript 抓取頁面 `innerText`。workspace URL 是帳號專屬；預設值在 `fetch-opencode-usage.sh`，可用 `OPENCODE_WORKSPACE_URL` 覆寫。解析邏輯不在瀏覽器內，而在獨立的 `parse-opencode.py`（純函式：頁面文字 → JSON，可單元測試）：
+**監測方式**：透過 `opencli` 瀏覽器自動化，導航至 opencode workspace 頁面，以 JavaScript 抓取頁面 `innerText`。請在 `.data/keys.env` 設定自己的 `OPENCODE_WORKSPACE_URL`。未設定時僅記錄本機設定提示，保留上次快照，不開啟瀏覽器。解析邏輯不在瀏覽器內，而在獨立的 `parse-opencode.py`（純函式：頁面文字 → JSON，可單元測試）：
 - 三個區塊 `滾動使用量` / `每週使用量` / `每月使用量`，各取 `X%` 用量百分比
 - 重置時間取 `重置時間：` 後的相對時長字串
 

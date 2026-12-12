@@ -13,8 +13,14 @@ DATA_DIR="${SCRIPT_DIR}/.data"
 mkdir -p "$DATA_DIR"
 EXPORT_FILE="${DATA_DIR}/opencode-usage.json"
 SERVICE="opencode"
-# Workspace URL is account-specific; override via env if the workspace changes.
-URL="${OPENCODE_WORKSPACE_URL:-https://opencode.ai/workspace/wrk_01KEGE2R3CATGQ0AYVX3FZ6VRF/go}"
+# The workspace belongs to the local user. Never open someone else's dashboard.
+URL="${OPENCODE_WORKSPACE_URL:-}"
+if [ -z "$URL" ]; then
+  msg="Set OPENCODE_WORKSPACE_URL in .data/keys.env to enable OpenCode"
+  echo "$msg" >&2
+  write_error_json "$EXPORT_FILE" "$msg"
+  exit 1
+fi
 
 # Serialize with the other opencli fetches over the shared automation window
 opencli_lock_or_error "$SERVICE" "$EXPORT_FILE" || exit 1

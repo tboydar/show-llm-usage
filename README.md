@@ -12,7 +12,7 @@ macOS 浮動視窗，一次看清 12 個 LLM 訂閱的用量配額。預設每 1
 - Manual refresh controls for everything, Claude plans only, non-Claude services only, or one service at a time.
 - Clickable usage rows open the corresponding provider dashboard in the browser.
 - Local JSON snapshots plus SQLite history; when a fetch fails, the last good snapshot remains visible with an error note.
-- Optional Turso/libsql mirror for usage history. The app is fully local if Turso is not configured.
+- Optional Turso/libsql mirror for usage history. Leave Turso unconfigured to store history locally. Fetchers still contact the providers you use.
 
 ## How it works
 
@@ -44,8 +44,10 @@ mkdir -p "$HOME/cc/tool"
 git clone https://github.com/tboydar/show-llm-usage.git "$HOME/cc/tool/show-llm-usage"
 cd "$HOME/cc/tool/show-llm-usage"
 
+umask 077
 mkdir -p .data
-cp keys.env.example .data/keys.env
+[ -f .data/keys.env ] || cp keys.env.example .data/keys.env
+chmod 600 .data/keys.env
 # Edit .data/keys.env and fill in only the integrations you use.
 
 ./run.sh
@@ -57,7 +59,7 @@ Useful commands:
 ./run.sh                 # build and launch the overlay in the background
 ./stop.sh                # stop the overlay
 ./install-autostart.sh   # optional: install a LaunchAgent for login autostart
-./tests/run-all.sh       # run the regression suite
+./tests/parse-opencode.sh  # offline parser check with a bundled fixture
 ```
 
 ## First-run configuration
@@ -66,10 +68,12 @@ Useful commands:
 2. **Claude:** sign in to the Max and/or Team Claude CLI accounts used by `refresh-usage.sh`. Claude snapshots depend on Claude Code statusline data reaching `statusline-export.sh`; wire that script into your existing statusline command/pipeline. Team uses `CLAUDE_CONFIG_DIR=$HOME/.onr-claude-team`.
 3. **Z.ai:** put `ZAI_API_KEY` in `.data/keys.env`.
 4. **Antigravity:** put `GEMINI_OAUTH_CLIENT_ID` and `GEMINI_OAUTH_CLIENT_SECRET` in `.data/keys.env`; the fetcher reads the signed-in refresh token from agy/Cockpit's local credential files. See [`docs/services/gemini.md`](docs/services/gemini.md).
-5. **OpenCode:** the built-in workspace URL is account-specific. If your workspace differs, set `OPENCODE_WORKSPACE_URL` in `.data/keys.env`.
+5. **OpenCode:** set `OPENCODE_WORKSPACE_URL` in `.data/keys.env` to your own OpenCode Go workspace URL. **Upgrading from an earlier checkout?** The shared default has been removed. Anyone who relied on it needs to add this setting. Without it the fetcher stops before opening a browser and preserves any previous snapshot.
 6. **Turso (optional):** set `TURSO_DB_URL` and `TURSO_AUTH_TOKEN` in `.data/keys.env`; leave them empty for local-only mode.
 
-See [`keys.env.example`](keys.env.example) for the exact variable names.
+See [`keys.env.example`](keys.env.example) for the variable names. The scripts source `.data/keys.env` as shell code. Keep it private and only add assignments you trust.
+
+> **Live tests**  The full test suite includes a browser test that can refresh snapshots and write to configured history stores. Use individual parser tests for offline checks.
 
 ## Using the overlay
 

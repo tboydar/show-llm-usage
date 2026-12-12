@@ -18,7 +18,7 @@ Copilot / Codex / Kimi services.
 
 Captured live via opencli on 2026-05-17.
 
-### opencode — `https://opencode.ai/workspace/wrk_01KEGE2R3CATGQ0AYVX3FZ6VRF/go`
+### opencode — `https://opencode.ai/workspace/YOUR_WORKSPACE_ID/go`
 
 Plan label on page: "OpenCode Go". Three quota windows, page in Traditional
 Chinese:

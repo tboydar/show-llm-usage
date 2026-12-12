@@ -1,7 +1,7 @@
 #!/bin/bash
 # End-to-end test: run the real opencode + ollama fetch scripts and verify
 # they produce valid usage JSON. Depends on a live opencli browser session;
-# skips (exit 0) when opencli is not connected.
+# skips when the browser is disconnected or a workspace is not configured.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -37,12 +37,17 @@ print(f"  {service}: {len(items)} items OK")
 PY
 }
 
-echo "running fetch-opencode-usage.sh ..."
-bash "${SCRIPT_DIR}/fetch-opencode-usage.sh"
+# Inspect configuration in a subshell so keys do not leak into the test process.
+if (source "${SCRIPT_DIR}/_lib.sh" && [ -n "${OPENCODE_WORKSPACE_URL:-}" ]); then
+  echo "running fetch-opencode-usage.sh ..."
+  bash "${SCRIPT_DIR}/fetch-opencode-usage.sh"
+  assert_valid opencode
+else
+  echo "SKIP: OpenCode workspace not configured"
+fi
 echo "running fetch-ollama-usage.sh ..."
 bash "${SCRIPT_DIR}/fetch-ollama-usage.sh"
 
-assert_valid opencode
 assert_valid ollama
 
 echo "e2e-opencode-ollama.sh: passed"
