@@ -4,6 +4,13 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
+# The dashboard is a separate checkout that is not part of this repository.
+if [ ! -f "${SCRIPT_DIR}/dar-llm-usage/src/lib/services.ts" ] || \
+   [ ! -f "${SCRIPT_DIR}/dar-llm-usage/src/pages/api/usage-history.ts" ]; then
+  echo "SKIP: dar-llm-usage dashboard is not present in this checkout"
+  exit 0
+fi
+
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
 grep -F "json_extract(raw_json, '\$.error') IS NULL" \

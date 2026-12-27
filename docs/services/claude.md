@@ -92,7 +92,7 @@ Anthropic 沒有公開的 quota API，但 Claude CLI 的 statusline input 帶有
 | `<repo>/.data/claude-rate-limits-max.json` | Max 方案 5h / 7d 用量 |
 | `<repo>/.data/claude-rate-limits-team.json` | Team 方案 5h / 7d 用量 |
 
-`<repo>` 是 checkout 根目錄；不過目前 Swift app 把實際讀取位置硬編碼為 `$HOME/cc/tool/show-llm-usage/.data`，安裝時需注意 README 的 path limitation。
+`<repo>` 是 checkout 根目錄。Swift app 會依 `SHOW_LLM_USAGE_HOME`、執行檔所在目錄或最近含 `refresh-usage.sh` 的上層目錄、最後才是舊版 `$HOME/cc/tool/show-llm-usage` 的順序解析根目錄，因此可放在任意路徑；可用 `.build/show-llm-usage --print-app-root` 確認實際讀寫位置。
 
 `claude-rate-limits-pro.json` 是停用前的殘留檔，已無程式讀取。
 

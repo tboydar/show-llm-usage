@@ -2,7 +2,24 @@
 # Run every test in tests/ and report a pass/fail tally.
 # A test passes when its script exits 0 (a SKIP also exits 0).
 #
-# Usage: ./tests/run-all.sh
+# Usage: ./tests/run-all.sh [--offline]
+#   --offline  skip live-browser tests that can refresh snapshots and write history
+#              (same as SHOW_LLM_USAGE_OFFLINE=1)
+
+OFFLINE="${SHOW_LLM_USAGE_OFFLINE:-0}"
+if [ "$#" -gt 1 ]; then
+  echo "usage: $0 [--offline]" >&2
+  exit 2
+fi
+case "${1:-}" in
+  --offline) OFFLINE=1 ;;
+  "") ;;
+  -h|--help) echo "usage: $0 [--offline]"; exit 0 ;;
+  *) echo "usage: $0 [--offline]" >&2; exit 2 ;;
+esac
+if [ "$OFFLINE" = "1" ]; then
+  export SHOW_LLM_USAGE_OFFLINE=1
+fi
 
 TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 SELF="$(basename "$0")"

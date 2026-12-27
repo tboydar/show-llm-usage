@@ -6,6 +6,12 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
+# Offline runs (CI, or `run-all.sh --offline`) must never touch live data.
+if [ "${SHOW_LLM_USAGE_OFFLINE:-0}" = "1" ]; then
+  echo "SKIP: live browser e2e disabled by SHOW_LLM_USAGE_OFFLINE=1"
+  exit 0
+fi
+
 # Skip cleanly when the browser automation stack is unavailable — this test
 # cannot run in CI or on a machine without the Browser Bridge extension.
 if ! opencli doctor 2>&1 | grep -q "Extension: connected"; then
