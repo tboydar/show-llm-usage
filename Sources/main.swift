@@ -10,15 +10,51 @@ struct PlanConfig {
     let cliCommand: String  // shell command to trigger refresh
 }
 
+/// Shell-quotes a path or argument for the zsh commands launched below.
+func shellQuote(_ value: String) -> String {
+    "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+}
+
+/// Resolves the checkout that owns the scripts and `.data/` directory.
+///
+/// Priority:
+/// 1. `SHOW_LLM_USAGE_HOME` (explicit override, `~` expanded).
+/// 2. The directory of the running binary, or its nearest ancestor containing
+///    `refresh-usage.sh` (covers `.build/show-llm-usage` and a `.app` bundle
+///    placed inside the checkout).
+/// 3. The historical `$HOME/cc/tool/show-llm-usage` location.
+func resolveAppRoot() -> String {
+    let environment = ProcessInfo.processInfo.environment
+    if let override = environment["SHOW_LLM_USAGE_HOME"], !override.isEmpty {
+        return (override as NSString).expandingTildeInPath
+    }
+
+    let fileManager = FileManager.default
+    let executable = Bundle.main.executableURL
+        ?? URL(fileURLWithPath: CommandLine.arguments.first ?? "")
+    var directory = executable.resolvingSymlinksInPath().deletingLastPathComponent()
+    for _ in 0..<4 {
+        if fileManager.fileExists(atPath: directory.appendingPathComponent("refresh-usage.sh").path),
+           fileManager.fileExists(atPath: directory.appendingPathComponent("_lib.sh").path) {
+            return directory.path
+        }
+        let parent = directory.deletingLastPathComponent()
+        if parent.path == directory.path { break }
+        directory = parent
+    }
+
+    return "\(NSHomeDirectory())/cc/tool/show-llm-usage"
+}
+
+let appRoot = resolveAppRoot()
+
 // refresh-usage.sh runs CLI in tmux interactive mode to trigger statusline
-let refreshScript = "\(NSHomeDirectory())/cc/tool/show-llm-usage/refresh-usage.sh"
+let refreshScript = "\(appRoot)/refresh-usage.sh"
 
 let plans: [PlanConfig] = [
-    PlanConfig(name: "Max", key: "max", cliCommand: "\(refreshScript) max"),
-    PlanConfig(name: "Team", key: "team", cliCommand: "\(refreshScript) team"),
+    PlanConfig(name: "Max", key: "max", cliCommand: "\(shellQuote(refreshScript)) max"),
+    PlanConfig(name: "Team", key: "team", cliCommand: "\(shellQuote(refreshScript)) team"),
 ]
-
-let appRoot = "\(NSHomeDirectory())/cc/tool/show-llm-usage"
 
 // MARK: - Service Configuration (non-Claude services)
 
@@ -175,12 +211,12 @@ func loadRateLimits(for planKey: String) -> RateLimitData? {
 }
 
 func hasData(_ planKey: String) -> Bool {
-    let path = "\(NSHomeDirectory())/cc/tool/show-llm-usage/.data/claude-rate-limits-\(planKey).json"
+    let path = "\(appRoot)/.data/claude-rate-limits-\(planKey).json"
     return FileManager.default.fileExists(atPath: path)
 }
 
 func isDataStale(_ planKey: String, maxAge: TimeInterval = 300) -> Bool {
-    let path = "\(NSHomeDirectory())/cc/tool/show-llm-usage/.data/claude-rate-limits-\(planKey).json"
+    let path = "\(appRoot)/.data/claude-rate-limits-\(planKey).json"
     guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
           let modDate = attrs[.modificationDate] as? Date else {
         return false // no file = never had data, don't treat as stale
@@ -243,7 +279,7 @@ func compactFetchError(_ error: String) -> String {
 
 // MARK: - SQLite History Fallback
 
-let usageDbPath = "\(NSHomeDirectory())/cc/tool/show-llm-usage/.data/usage-history.db"
+let usageDbPath = "\(appRoot)/.data/usage-history.db"
 
 // SQLite requires a destructor hint when binding transient strings so it
 // copies the buffer before the Swift String goes out of scope.
@@ -373,8 +409,8 @@ struct CodexItem {
     let resetsAt: String?
 }
 
-let codexDataPath = "\(NSHomeDirectory())/cc/tool/show-llm-usage/.data/codex-usage.json"
-let codexFetchScript = "\(NSHomeDirectory())/cc/tool/show-llm-usage/fetch-codex-usage.sh"
+let codexDataPath = "\(appRoot)/.data/codex-usage.json"
+let codexFetchScript = "\(appRoot)/fetch-codex-usage.sh"
 
 func parseCodexItems(from items: [[String: Any]]) -> [CodexItem] {
     return items.map { item in
@@ -452,8 +488,8 @@ func shortCodexLabel(_ label: String) -> String {
 
 // MARK: - Copilot Data Loading
 
-let copilotDataPath = "\(NSHomeDirectory())/cc/tool/show-llm-usage/.data/copilot-usage.json"
-let copilotFetchScript = "\(NSHomeDirectory())/cc/tool/show-llm-usage/fetch-copilot-usage.sh"
+let copilotDataPath = "\(appRoot)/.data/copilot-usage.json"
+let copilotFetchScript = "\(appRoot)/fetch-copilot-usage.sh"
 
 func parseCopilotUsage(from json: [String: Any]) -> CopilotUsage? {
     guard json["used"] != nil || json["total"] != nil else { return nil }
@@ -485,7 +521,7 @@ func loadCopilotUsage() -> (data: CopilotUsage, age: String?)? {
 
 // MARK: - Generic JSON Item Loading (Z.ai, Kimi use same "items" format)
 
-let dataDir = "\(NSHomeDirectory())/cc/tool/show-llm-usage/.data"
+let dataDir = "\(appRoot)/.data"
 
 struct UsageItem {
     let label: String
@@ -917,7 +953,7 @@ func triggerAllRefreshes() {
 
 func triggerAllServiceRefreshes() {
     let command = services
-        .map { "'\($0.fetchScriptPath.replacingOccurrences(of: "'", with: "'\\''"))'" }
+        .map { shellQuote($0.fetchScriptPath) }
         .joined(separator: "\n")
     runScriptAsync("\(opencliRecoveryEnv)\n\(command)")
 }
@@ -2278,6 +2314,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 }
 
 // MARK: - Main
+
+// Diagnostics for launchers, symlinked checkouts, and CI; never opens a window.
+if CommandLine.arguments.dropFirst().contains("--print-app-root") {
+    print(appRoot)
+    exit(0)
+}
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)

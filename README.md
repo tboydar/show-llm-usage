@@ -37,12 +37,17 @@ Test suite additionally uses `sqlite3`.
 
 ## Installation
 
-> **Important install-path limitation:** the current Swift binary hard-codes `$HOME/cc/tool/show-llm-usage` as its app root. Clone there, or make that path a symlink to your checkout, before building. Otherwise the app may launch but read/write a different `.data/` location from the scripts in your checkout.
+Clone the repository anywhere; paths with spaces are supported. The Swift app resolves its app root (the checkout owning `refresh-usage.sh` and `.data/`) in this order:
+
+1. `SHOW_LLM_USAGE_HOME`, if set (a leading `~` is expanded).
+2. The running binary's directory, or its nearest ancestor containing `refresh-usage.sh` (so `.build/show-llm-usage` inside the checkout works, as does an `.app` bundle placed there).
+3. `$HOME/cc/tool/show-llm-usage` as a compatibility fallback.
+
+An explicit override is useful if you copy the binary outside the checkout, for example when packaging a `.app` or launching it from a custom plist. The shell scripts already resolve their own checkout from their location and share the same `.data/` directory.
 
 ```sh
-mkdir -p "$HOME/cc/tool"
-git clone https://github.com/tboydar/show-llm-usage.git "$HOME/cc/tool/show-llm-usage"
-cd "$HOME/cc/tool/show-llm-usage"
+git clone https://github.com/tboydar/show-llm-usage.git show-llm-usage
+cd show-llm-usage
 
 umask 077
 mkdir -p .data
@@ -59,7 +64,9 @@ Useful commands:
 ./run.sh                 # build and launch the overlay in the background
 ./stop.sh                # stop the overlay
 ./install-autostart.sh   # optional: install a LaunchAgent for login autostart
+.build/show-llm-usage --print-app-root  # diagnostic: print the .data/ owner (no window)
 ./tests/parse-opencode.sh  # offline parser check with a bundled fixture
+./tests/run-all.sh --offline  # CI-equivalent offline suite (live browser e2e skipped)
 ```
 
 ## First-run configuration
@@ -73,7 +80,7 @@ Useful commands:
 
 See [`keys.env.example`](keys.env.example) for the variable names. The scripts source `.data/keys.env` as shell code. Keep it private and only add assignments you trust.
 
-> **Live tests**  The full test suite includes a browser test that can refresh snapshots and write to configured history stores. Use individual parser tests for offline checks.
+> **Live tests**  The full test suite includes a browser test (`tests/e2e-opencode-ollama.sh`) that can refresh snapshots and write to configured history stores. For offline checks use `./tests/run-all.sh --offline` (or set `SHOW_LLM_USAGE_OFFLINE=1`), which skips the live browser test and never launches fetchers. CI runs the macOS build, app-root checks, and offline suite on every pull request.
 
 ## Using the overlay
 
@@ -98,6 +105,7 @@ keys.env.example            credential/config template for .data/keys.env
 build.sh / run.sh / stop.sh local build and process helpers
 install-autostart.sh        LaunchAgent installer
 local.show-llm-usage.plist  LaunchAgent template
+.github/workflows/ci.yml    macOS build, app-root check, and offline test suite
 SERVICES.md                 service-by-service behavior and shared mechanisms
 docs/services/              deeper per-service notes
 docs/screenshots/           README images
@@ -127,7 +135,7 @@ At 09:20 the data is 20 minutes old, even though the last attempt was five minut
 
 Run one fetcher manually, for example `./fetch-zai-usage.sh` or `./fetch-copilot-usage.sh`, then inspect the corresponding `.data/*-usage.json`. Fetch failures preserve the previous snapshot and add an `error` field instead of deleting the old data.
 
-If you cloned anywhere other than `$HOME/cc/tool/show-llm-usage`, check the install-path limitation above first; the Swift app currently does not derive its root from the executable location.
+Run `.build/show-llm-usage --print-app-root` and confirm it points at your checkout. If the binary was copied outside the checkout, set `SHOW_LLM_USAGE_HOME` to the checkout path (or reinstall there) so the overlay and the shell scripts read and write the same `.data/` directory.
 
 ### Browser-driven services report opencli errors
 
