@@ -38,6 +38,8 @@ mkdir -p "$TMP_ROOT/checkout/.build"
 cp "$BIN" "$TMP_ROOT/checkout/.build/show-llm-usage"
 touch "$TMP_ROOT/checkout/refresh-usage.sh" "$TMP_ROOT/checkout/_lib.sh"
 out="$(env -u SHOW_LLM_USAGE_HOME "$TMP_ROOT/checkout/.build/show-llm-usage" --print-app-root)"
-[ "$out" = "$TMP_ROOT/checkout" ] || fail "nested binary resolved '$out'"
+# Foundation may print /tmp while the shell's physical TMP_ROOT is /private/tmp.
+out="$(cd "$out" && pwd -P)"
+[ "$out" = "$TMP_ROOT/checkout" ] || fail "nested binary resolved '$out', expected '$TMP_ROOT/checkout'"
 
 echo "app-root.sh: passed"
